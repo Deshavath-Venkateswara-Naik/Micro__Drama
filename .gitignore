@@ -1,0 +1,25 @@
+# Python / Backend
+backend/.venv/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+backend/.env
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/.env
+*.local
+
+# Media Storage (Ingested and Transcoded Videos)
+**/storage/
+
+# Editor / System Specific
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
