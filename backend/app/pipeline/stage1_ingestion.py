@@ -7,6 +7,8 @@ import subprocess
 import logging
 from typing import Dict, Any, Optional, List
 
+from backend.app.pipeline.stage2_preprocessing import Stage2Preprocessing
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("Stage1Ingestion")
 
@@ -268,8 +270,38 @@ def run_ingest_pipeline_task(job_id: str, input_path: str, user_metadata: Dict[s
             job_id=job_id
         )
         
-        job["status"] = "completed"
         job["logs"].append(f"Ingestion Stage 1 complete. Mezzanine stored at: {mezzanine_path}")
+        job["progress"] = 50.0
+        
+        # 5. Trigger Stage 2 Preprocessing
+        job["logs"].append("--------------------------------------------------")
+        job["logs"].append("🚀 Stage 2 — Preprocessing starting...")
+        preprocessor = Stage2Preprocessing()
+        
+        # 5.1 Scene Detection
+        job["logs"].append("Stage 2: Analyzing content-aware Scene cuts...")
+        scenes = preprocessor.detect_scenes(mezzanine_path, duration=metadata["runtime_seconds"])
+        job["scenes"] = scenes
+        job["logs"].append(f"Stage 2: Scene detection complete. Detected {len(scenes)} scenes.")
+        job["progress"] = 65.0
+        
+        # 5.2 Keyframe Extraction
+        job["logs"].append("Stage 2: Grabbing 720p scene-anchored and 1 FPS adaptive sampling keyframes...")
+        keyframes = preprocessor.extract_keyframes(mezzanine_path, file_hash, scenes, duration=metadata["runtime_seconds"])
+        job["keyframes"] = keyframes
+        job["logs"].append(f"Stage 2: Frame export complete. Extracted {len(keyframes['anchored_keyframes'])} scene cuts & {keyframes['total_adaptive_frames']} adaptive sequence JPEGs.")
+        job["progress"] = 85.0
+        
+        # 5.3 Audio Extraction
+        job["logs"].append("Stage 2: Separating mono (16k) and stereo (44.1k) parallel audio tracks...")
+        audio = preprocessor.extract_audio_tracks(mezzanine_path, file_hash, has_audio=metadata["has_audio"])
+        job["audio"] = audio
+        job["logs"].append("Stage 2: Audio WAV files extraction complete.")
+        
+        # Job fully completed
+        job["status"] = "completed"
+        job["progress"] = 100.0
+        job["logs"].append("🎉 Ingestion & Preprocessing (Stages 1 & 2) successfully completed.")
         
     except Exception as e:
         logger.error(f"Job {job_id} failed: {str(e)}")

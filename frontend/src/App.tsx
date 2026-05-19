@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Play, CheckCircle2, AlertTriangle, Cpu, Upload, Folder } from 'lucide-react';
+import { Play, CheckCircle2, AlertTriangle, Cpu, Upload, Folder, Image, Music, Layers, Clock } from 'lucide-react';
 
 function App() {
   const [isOnline, setIsOnline] = useState<boolean>(false);
@@ -17,6 +17,10 @@ function App() {
   const [progress, setProgress] = useState<number>(0);
   const [logs, setLogs] = useState<string[]>([]);
   const [metadata, setMetadata] = useState<any>(null);
+  const [scenes, setScenes] = useState<any[]>([]);
+  const [keyframes, setKeyframes] = useState<any>(null);
+  const [audio, setAudio] = useState<any>(null);
+  const [fileHash, setFileHash] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
 
   // Background health poll to confirm API status
@@ -57,6 +61,10 @@ function App() {
     setLoading(true);
     setError(null);
     setMetadata(null);
+    setScenes([]);
+    setKeyframes(null);
+    setAudio(null);
+    setFileHash('');
     setProgress(0);
 
     let targetPath = '';
@@ -101,7 +109,7 @@ function App() {
       setLogs(['Initiating pipeline connection...']);
     }
 
-    // Trigger Stage 1 Ingest on targetPath
+    // Trigger Stage 1 Ingest on targetPath (which chains automatically to Stage 2)
     try {
       const response = await fetch('http://localhost:8000/api/v1/ingest', {
         method: 'POST',
@@ -141,6 +149,10 @@ function App() {
         if (data.status === 'completed') {
           clearInterval(pollInterval);
           setMetadata(data.metadata);
+          setScenes(data.scenes || []);
+          setKeyframes(data.keyframes || null);
+          setAudio(data.audio || null);
+          setFileHash(data.metadata?.hash || '');
           setLoading(false);
           setActiveJobId(null);
         } else if (data.status === 'failed') {
@@ -161,7 +173,7 @@ function App() {
   }, [activeJobId]);
 
   return (
-    <div className="app-container" style={{ maxWidth: '800px' }}>
+    <div className="app-container" style={{ maxWidth: '900px' }}>
       
       {/* Cosmic Header */}
       <header className="glass-card" style={{ marginBottom: '2rem', padding: '1.5rem 2rem' }}>
@@ -171,7 +183,7 @@ function App() {
               Micro-Drama AI Pipeline
             </h1>
             <p style={{ marginTop: '0.2rem', fontSize: '0.9rem' }}>
-              Stage 1: Content Ingestion, Validation & Transcoding
+              Multimodal Ingestion & Preprocessing (Stages 1 & 2)
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -183,7 +195,7 @@ function App() {
         </div>
       </header>
 
-      {/* Main Single Form Card */}
+      {/* Main Form Box */}
       <main style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
         
         <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
@@ -349,7 +361,7 @@ function App() {
               disabled={loading || !isOnline}
             >
               {loading 
-                ? (uploadProgress ? 'Uploading Media Binary...' : 'Processing Transcode & Hashing...') 
+                ? (uploadProgress ? 'Uploading Media Binary...' : 'Processing Pipeline (Ingestion + Preprocessing)...') 
                 : 'Ingest & Process Video'
               }
               <Play size={16} />
@@ -370,7 +382,12 @@ function App() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem' }}>
                   <span style={{ color: 'hsl(var(--text-muted))' }}>
-                    {uploadProgress ? 'Sending multipart chunks to server...' : 'Normalizing to H.264/AAC 1080p Mezzanine...'}
+                    {uploadProgress 
+                      ? 'Uploading media binary to server...' 
+                      : (progress <= 50.0 
+                          ? 'Stage 1: Normalizing video to H.264/AAC 1080p Mezzanine...' 
+                          : 'Stage 2: Preprocessing Scene limits, 720p Keyframes & WAV tracks...')
+                    }
                   </span>
                   <span style={{ fontWeight: 700, color: '#00e5ff' }}>
                     {uploadProgress ? 'UPLOADING' : `${progress.toFixed(1)}%`}
@@ -418,34 +435,189 @@ function App() {
 
             {/* Complete output mezzanine telemetry card */}
             {metadata && (
-              <div className="glass-card" style={{ padding: '1.25rem', background: 'rgba(39, 201, 63, 0.03)', borderColor: 'rgba(39, 201, 63, 0.2)', borderRadius: '10px', marginTop: '0.5rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-                  <CheckCircle2 size={18} color="#27c93f" />
-                  <span style={{ fontSize: '0.95rem', fontWeight: 700, color: '#27c93f' }}>Ingestion Completed Successfully</span>
-                </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', marginTop: '0.5rem' }}>
                 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', fontSize: '0.85rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.03)', paddingBottom: '0.5rem' }}>
-                    <span style={{ color: 'hsl(var(--text-muted))' }}>Canonical Mezzanine format</span>
-                    <strong style={{ color: '#00e5ff' }}>H.264 Video / AAC Audio (1080p)</strong>
+                {/* 1. Success Banner & Metadata Grid */}
+                <div className="glass-card" style={{ padding: '1.25rem', background: 'rgba(39, 201, 63, 0.03)', borderColor: 'rgba(39, 201, 63, 0.2)', borderRadius: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+                    <CheckCircle2 size={18} color="#27c93f" />
+                    <span style={{ fontSize: '0.95rem', fontWeight: 700, color: '#27c93f' }}>Ingestion & Preprocessing Completed</span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.03)', paddingBottom: '0.5rem' }}>
-                    <span style={{ color: 'hsl(var(--text-muted))' }}>Integrity Hash (SHA-256)</span>
-                    <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}>{metadata.hash}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.03)', paddingBottom: '0.5rem' }}>
-                    <span style={{ color: 'hsl(var(--text-muted))' }}>Duration Time</span>
-                    <strong>{metadata.runtime_seconds.toFixed(2)} seconds</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.03)', paddingBottom: '0.5rem' }}>
-                    <span style={{ color: 'hsl(var(--text-muted))' }}>Original FPS / Resolution</span>
-                    <strong>{metadata.fps} FPS / {metadata.resolution}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.25rem' }}>
-                    <span style={{ color: 'hsl(var(--text-muted))' }}>Ingested File Size</span>
-                    <strong>{metadata.file_size_mb} MB</strong>
+                  
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', fontSize: '0.85rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.03)', paddingBottom: '0.5rem' }}>
+                      <span style={{ color: 'hsl(var(--text-muted))' }}>Canonical Mezzanine format</span>
+                      <strong style={{ color: '#00e5ff' }}>H.264 Video / AAC Audio (1080p)</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.03)', paddingBottom: '0.5rem' }}>
+                      <span style={{ color: 'hsl(var(--text-muted))' }}>Integrity Hash (SHA-256)</span>
+                      <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}>{metadata.hash}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.03)', paddingBottom: '0.5rem' }}>
+                      <span style={{ color: 'hsl(var(--text-muted))' }}>Duration Time</span>
+                      <strong>{metadata.runtime_seconds.toFixed(2)} seconds</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.03)', paddingBottom: '0.5rem' }}>
+                      <span style={{ color: 'hsl(var(--text-muted))' }}>Resolution / Framerate</span>
+                      <strong>{metadata.resolution} @ {metadata.fps} FPS</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'hsl(var(--text-muted))' }}>Ingested File Size</span>
+                      <strong>{metadata.file_size_mb} MB</strong>
+                    </div>
                   </div>
                 </div>
+
+                {/* 2. Keyframe Strip horizontal gallery */}
+                {keyframes?.anchored_keyframes?.length > 0 && (
+                  <div className="glass-card" style={{ padding: '1.25rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+                      <Image size={18} color="#00e5ff" />
+                      <h4 style={{ fontSize: '1rem', fontWeight: 700 }}>720p Scene Keyframes</h4>
+                    </div>
+
+                    <div style={{ 
+                      display: 'flex', 
+                      gap: '1rem', 
+                      overflowX: 'auto', 
+                      paddingBottom: '0.5rem',
+                      scrollbarWidth: 'thin',
+                      scrollbarColor: 'rgba(255,255,255,0.1) transparent'
+                    }}>
+                      {keyframes.anchored_keyframes.map((kf: any, i: number) => {
+                        const imgUrl = `http://localhost:8000/static/keyframes/${fileHash}/${kf.filename}`;
+                        return (
+                          <div key={i} style={{ 
+                            flexShrink: 0, 
+                            width: '160px', 
+                            background: 'rgba(255,255,255,0.02)',
+                            border: '1px solid rgba(255,255,255,0.06)',
+                            borderRadius: '8px',
+                            overflow: 'hidden',
+                            display: 'flex',
+                            flexDirection: 'column'
+                          }}>
+                            <div style={{ width: '160px', height: '90px', background: '#000', overflow: 'hidden', position: 'relative' }}>
+                              <img 
+                                src={imgUrl} 
+                                alt={`Scene ${kf.scene_id}`} 
+                                style={{ 
+                                  width: '100%', 
+                                  height: '100%', 
+                                  objectFit: 'cover',
+                                  transition: 'transform 0.2s ease'
+                                }}
+                                onMouseOver={(e) => e.currentTarget.style.transform = 'scale(1.05)'}
+                                onMouseOut={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                                onError={(e) => {
+                                  // Fallback in case of static asset path mismatch
+                                  e.currentTarget.style.display = 'none';
+                                }}
+                              />
+                            </div>
+                            <div style={{ padding: '6px 8px', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                              <strong style={{ color: '#fff' }}>Scene #{kf.scene_id}</strong>
+                              <span style={{ color: 'hsl(var(--text-muted))' }}>At {kf.timestamp.toFixed(2)}s</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* 3. Audio separations details */}
+                {audio && (
+                  <div className="glass-card" style={{ padding: '1.25rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+                      <Music size={18} color="#8a4bfa" />
+                      <h4 style={{ fontSize: '1rem', fontWeight: 700 }}>Separated Parallel Audio Channels</h4>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', fontSize: '0.8rem' }}>
+                      <div style={{ 
+                        background: 'rgba(255,255,255,0.01)', 
+                        border: '1px solid rgba(255,255,255,0.04)', 
+                        borderRadius: '8px', 
+                        padding: '10px 12px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '4px'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <strong style={{ color: '#00e5ff' }}>🎤 Speech Channel (ASR Optimized)</strong>
+                          <span style={{ fontSize: '0.7rem', background: 'rgba(0, 229, 255, 0.1)', color: '#00e5ff', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>16 kHz Mono PCM</span>
+                        </div>
+                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'hsl(var(--text-muted))', wordBreak: 'break-all' }}>
+                          {audio.mono_16k_path || 'Not extracted'}
+                        </span>
+                      </div>
+
+                      <div style={{ 
+                        background: 'rgba(255,255,255,0.01)', 
+                        border: '1px solid rgba(255,255,255,0.04)', 
+                        borderRadius: '8px', 
+                        padding: '10px 12px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '4px'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <strong style={{ color: '#8a4bfa' }}>🎵 Music Channel (Analytics Optimized)</strong>
+                          <span style={{ fontSize: '0.7rem', background: 'rgba(138, 75, 250, 0.1)', color: '#8a4bfa', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>44.1 kHz Stereo PCM</span>
+                        </div>
+                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'hsl(var(--text-muted))', wordBreak: 'break-all' }}>
+                          {audio.stereo_44k_path || 'Not extracted'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* 4. Scene Cuts Timeline list */}
+                {scenes?.length > 0 && (
+                  <div className="glass-card" style={{ padding: '1.25rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+                      <Layers size={18} color="#00e5ff" />
+                      <h4 style={{ fontSize: '1rem', fontWeight: 700 }}>Content-Aware Scene Boundaries ({scenes.length})</h4>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.75rem' }}>
+                      {scenes.map((scene: any) => (
+                        <div key={scene.scene_id} style={{ 
+                          background: 'rgba(255,255,255,0.02)', 
+                          border: '1px solid rgba(255,255,255,0.05)', 
+                          borderRadius: '8px', 
+                          padding: '10px 14px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                            <div style={{ 
+                              padding: '6px', 
+                              background: 'rgba(0, 229, 255, 0.05)', 
+                              borderRadius: '6px',
+                              color: '#00e5ff'
+                            }}>
+                              <Clock size={14} />
+                            </div>
+                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                              <strong style={{ fontSize: '0.85rem', color: '#fff' }}>Scene #{scene.scene_id}</strong>
+                              <span style={{ fontSize: '0.75rem', color: 'hsl(var(--text-muted))' }}>
+                                Duration: {(scene.end_time - scene.start_time).toFixed(2)}s
+                              </span>
+                            </div>
+                          </div>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: '#00e5ff', fontWeight: 700 }}>
+                            {scene.start_time.toFixed(2)}s - {scene.end_time.toFixed(2)}s
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
               </div>
             )}
 
